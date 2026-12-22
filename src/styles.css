@@ -2031,6 +2031,28 @@ dialog.prompt.editor {
   width: 560px;
 }
 
+dialog.prompt.remote {
+  width: 420px;
+}
+
+dialog.prompt.remote label + label {
+  margin-top: 10px;
+}
+
+.remote-note,
+.remote-problem {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.remote-problem {
+  color: var(--conflict);
+}
+
+.prompt-buttons button[disabled] {
+  opacity: 0.45;
+}
+
 :is(dialog.prompt, .ci-editor) textarea {
   width: 100%;
   padding: 8px;

@@ -108,6 +108,11 @@ export const jj = {
   deleteRemoteTag: (path: string, name: string, remote: string) =>
     invoke<CommandOutput>("jj_delete_remote_tag", { path, name, remote }),
   gitFetch: (path: string, remote: string | null = null) => invoke<CommandOutput>("jj_git_fetch", { path, remote }),
+  remoteAdd: (path: string, name: string, url: string) => invoke<CommandOutput>("jj_remote_add", { path, name, url }),
+  /** Null leaves the name or URL as it is. */
+  remoteEdit: (path: string, name: string, newName: string | null, url: string | null) =>
+    invoke<CommandOutput>("jj_remote_edit", { path, name, newName, url }),
+  remoteRemove: (path: string, name: string) => invoke<CommandOutput>("jj_remote_remove", { path, name }),
   gitImport: (path: string) => invoke<CommandOutput>("jj_git_import", { path }),
   snapshot: (path: string) => invoke<CommandOutput>("jj_snapshot", { path }),
   gitPush: (path: string, bookmark: string | null = null, remote: string | null = null) =>

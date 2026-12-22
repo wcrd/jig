@@ -142,6 +142,7 @@
         select={(item) => repo.selectCommit(item.commitId, item.name)}
         contextMenu={(item) => repo.sidebarMenu(item)}
         addWorkspace={() => repo.addWorkspace(null)}
+        addRemote={() => repo.addRemote()}
       />
     </aside>
     <div data-ref="split-sidebar" class="splitter columns" title="Drag to resize"></div>

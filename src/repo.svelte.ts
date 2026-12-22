@@ -13,7 +13,7 @@ import { renderRow } from "./rows";
 import { refreshScope, terminalApp } from "./settings";
 import { type SidebarItem, workspaceItem } from "./sidebar";
 import { remoteWebUrl } from "./format";
-import { type MenuEntry, confirm, copy, editText, menuShowing, notify, prompt, runWithToast, showHelp, showMenu } from "./ui";
+import { type MenuEntry, confirm, copy, editText, menuShowing, notify, prompt, remoteForm, runWithToast, showHelp, showMenu } from "./ui";
 import type { CommandOutput, CommitDiff, CompareDiff, LogResponse, LogRow } from "./types";
 
 const OVERSCAN = 8;
@@ -1466,6 +1466,55 @@ export class Repo {
     if (ok) this.act(`Delete workspace ${name}`, () => jj.workspaceDelete(this.path, name));
   }
 
+  /** Adds a git remote; `name` fills in the name, else it's origin for the first one. */
+  async addRemote(name?: string) {
+    const taken = this.remotes();
+    const added = await remoteForm({
+      title: "Add Remote",
+      okLabel: "Add",
+      name: name ?? (taken.length === 0 ? "origin" : ""),
+      url: "",
+      taken,
+    });
+    if (!added) return;
+    // No Undo on these: remotes are in git's config, which jj undo doesn't touch.
+    if (await this.act(`Add remote ${added.name}`, () => jj.remoteAdd(this.path, added.name, added.url))) this.offerFetch(added.name);
+  }
+
+  private async editRemote(name: string) {
+    const remote = this.log?.sidebar.remotes.find((r) => r.name === name);
+    if (!remote) return;
+    const edited = await remoteForm({
+      title: "Edit Remote",
+      okLabel: "Save",
+      name,
+      url: remote.url ?? "",
+      pushUrl: remote.pushUrl,
+      taken: this.remotes().filter((r) => r !== name),
+    });
+    if (!edited) return;
+    const newName = edited.name !== name ? edited.name : null;
+    const url = edited.url !== (remote.url ?? "") ? edited.url : null;
+    if (newName === null && url === null) return;
+    const ok = await this.act(`Edit remote ${name}`, () => jj.remoteEdit(this.path, name, newName, url));
+    if (ok && url !== null) this.offerFetch(edited.name);
+  }
+
+  private async removeRemote(name: string) {
+    const ok = await confirm(
+      `Remove remote “${name}”? Its bookmarks are forgotten here; local bookmarks and the remote repository are left as they are. ` +
+        "Undo can't bring the remote back: you'd need to add it again.",
+      "Remove Remote",
+      "Remove",
+    );
+    if (ok) this.act(`Remove remote ${name}`, () => jj.remoteRemove(this.path, name));
+  }
+
+  /** Fetching is also how to find out whether a new URL works. */
+  private offerFetch(remote: string) {
+    notify(`Fetch from ${remote} now?`, { label: "Fetch", run: () => this.fetch(remote) });
+  }
+
   /** Selects the row for a commit, if it's in the current view. */
   selectCommit(commitId: string | null, what: string) {
     const index = commitId ? (this.log?.rows.findIndex((r) => r.commitId === commitId) ?? -1) : -1;
@@ -1734,9 +1783,21 @@ export class Repo {
     if (item.kind === "remoteRoot" && item.remote) {
       const remote = item.remote;
       const web = remoteWebUrl(item.url ?? null);
+      // Undoing a removal brings back a remote's bookmarks but not the remote.
+      if (!this.remotes().includes(remote)) {
+        showMenu([{ text: `Add “${remote}” Again…`, action: () => this.addRemote(remote) }]);
+        return;
+      }
       entries.push({ text: `Fetch from ${remote}`, action: () => this.fetch(remote) });
       if (web) entries.push({ text: "Open in Browser", action: () => openUrl(web) });
       if (item.url) entries.push({ text: "Copy URL", action: () => copy(item.url!) });
+      entries.push(
+        "separator",
+        { text: "Edit Remote…", action: () => this.editRemote(remote) },
+        { text: `Remove “${remote}”…`, action: () => this.removeRemote(remote) },
+        "separator",
+        { text: "Add Remote…", action: () => this.addRemote() },
+      );
       showMenu(entries);
       return;
     }

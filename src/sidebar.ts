@@ -25,6 +25,7 @@ export interface SidebarCallbacks {
   select(item: SidebarItem): void;
   contextMenu(item: SidebarItem): void;
   addWorkspace(): void;
+  addRemote(): void;
 }
 
 /** `index` numbers entries in the order they're drawn. */

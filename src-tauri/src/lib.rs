@@ -517,6 +517,39 @@ async fn jj_git_fetch(
     .await
 }
 
+#[tauri::command]
+async fn jj_remote_add(path: String, name: String, url: String) -> Result<jj_cli::CommandOutput, String> {
+    jj_in(path, move || jj_cli::remote_add_args(&name, &url)).await
+}
+
+/// Renames a remote, changes its URL, or both.
+#[tauri::command]
+async fn jj_remote_edit(
+    path: String,
+    name: String,
+    new_name: Option<String>,
+    url: Option<String>,
+) -> Result<jj_cli::CommandOutput, String> {
+    let both = new_name.is_some() && url.is_some();
+    let mut out =
+        jj_in_many(path, move || jj_cli::remote_edit_args(&name, new_name.as_deref(), url.as_deref())).await?;
+    // They're separate commands, so say if only the first went through.
+    if both && !out.success && out.command.contains(" && ") {
+        out.stderr += "\nThe remote was renamed, but its URL wasn't changed.";
+    }
+    Ok(out)
+}
+
+/// Removes a remote and jj's record of its bookmarks.
+#[tauri::command]
+async fn jj_remote_remove(path: String, name: String) -> Result<jj_cli::CommandOutput, String> {
+    jj_in(path, move || {
+        jj_cli::validate_ref_name(&name)?;
+        Ok(jj_cli::strings(&["git", "remote", "remove", &name]))
+    })
+    .await
+}
+
 /// Snapshots the working copy, so edits made outside jj become an operation
 /// that the head op id shows.
 #[tauri::command]
@@ -951,6 +984,9 @@ pub fn run() {
             jj_delete_remote_tag,
             jj_git_fetch,
             jj_git_import,
+            jj_remote_add,
+            jj_remote_edit,
+            jj_remote_remove,
             jj_snapshot,
             open_url,
             open_folder,

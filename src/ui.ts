@@ -9,6 +9,7 @@ import { isTauri } from "./api";
 import EditText from "./components/EditText.svelte";
 import Help from "./components/Help.svelte";
 import Prompt from "./components/Prompt.svelte";
+import RemoteForm from "./components/RemoteForm.svelte";
 import { openDialog } from "./dialog";
 import { toastTime } from "./settings";
 import { addToast, raiseToast, removeToast, toasts } from "./toasts.svelte";
@@ -140,6 +141,18 @@ export async function copy(text: string) {
 /** Edits multi-line text (a commit message); resolves to null if cancelled. */
 export function editText(title: string, initial: string, hint = ""): Promise<string | null> {
   return openDialog(EditText, { title, initial, hint });
+}
+
+/** Asks for a git remote's name and URL; resolves to null if cancelled. */
+export function remoteForm(props: {
+  title: string;
+  okLabel: string;
+  name: string;
+  url: string;
+  pushUrl?: string | null;
+  taken: string[];
+}): Promise<{ name: string; url: string } | null> {
+  return openDialog(RemoteForm, props);
 }
 
 /** A cheat sheet of the keyboard shortcuts. */

@@ -17,6 +17,7 @@
     select,
     contextMenu,
     addWorkspace,
+    addRemote,
   }: {
     data: SidebarData | null;
     /** The repo's folder name, shown atop the list. */
@@ -56,6 +57,12 @@
     event.preventDefault();
     contextMenu(item);
   }
+
+  /** Sections with a + in their header. */
+  const adders: Partial<Record<Section, { title: string; add: () => void }>> = {
+    workspaces: { title: "Add Workspace…", add: () => addWorkspace() },
+    remotes: { title: "Add Remote…", add: () => addRemote() },
+  };
 
   const selected = (item: SidebarItem) => !!selectedCommit && item.commitId === selectedCommit;
 </script>
@@ -97,16 +104,17 @@
 </div>
 <div class="sidebar-list">
   {#each sections as section (section.id)}
+    {@const adder = adders[section.id]}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class={["sidebar-section", section.open && "open"]} data-section-toggle={section.id} onmousedown={(event) => toggleSection(event, section.id)}>
-      {@html CHEVRON}<span>{section.title}</span><span class="count">{section.count}</span>{#if section.id === "workspaces"}<button
+      {@html CHEVRON}<span>{section.title}</span><span class="count">{section.count}</span>{#if adder}<button
           class="section-add"
-          data-add-workspace
-          title="Add Workspace…"
+          data-add={section.id}
+          title={adder.title}
           onmousedown={(event) => {
             if (event.button !== 0) return;
             event.stopPropagation();
-            addWorkspace();
+            adder.add();
           }}>{@html PLUS}</button
         >{/if}
     </div>

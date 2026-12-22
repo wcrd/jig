@@ -77,6 +77,8 @@ pub struct SidebarRemote {
     pub name: String,
     /// Fetch URL.
     pub url: Option<String>,
+    /// Push URL, if it's set separately.
+    pub push_url: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -657,7 +659,7 @@ pub fn op_log(path: &Path, limit: usize) -> Result<Vec<OpEntry>> {
                 time: meta.time.end.timestamp.0,
                 user: format!("{}@{}", meta.username, meta.hostname),
                 snapshot: meta.is_snapshot,
-                args: op_args(&meta.tags),
+                args: op_args(&meta.tags).map(|a| crate::jj_cli::mask_credentials(&a)),
                 id,
             });
             let Some(parent) = op.parents().await?.into_iter().next() else {
@@ -981,6 +983,9 @@ fn git_remotes(repo: &ReadonlyRepo) -> Vec<SidebarRemote> {
         .map(|name| SidebarRemote {
             url: config
                 .string(format!("remote.{}.url", name.as_str()))
+                .map(|u| u.to_string()),
+            push_url: config
+                .string(format!("remote.{}.pushurl", name.as_str()))
                 .map(|u| u.to_string()),
             name: name.as_str().to_owned(),
         })

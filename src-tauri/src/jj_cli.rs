@@ -125,8 +125,8 @@ pub fn run_with_config(root: &Path, configs: &[String], args: &[&str]) -> Result
     Ok(CommandOutput {
         success: output.status.success(),
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-        command: format!("jj {}", args.join(" ")),
+        stderr: mask_credentials(&String::from_utf8_lossy(&output.stderr)),
+        command: mask_credentials(&format!("jj {}", args.join(" "))),
     })
 }
 
@@ -147,7 +147,7 @@ pub fn run_git(root: &Path, git_dir: &Path, args: &[&str]) -> Result<CommandOutp
     Ok(CommandOutput {
         success: output.status.success(),
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        stderr: mask_credentials(&String::from_utf8_lossy(&output.stderr)),
         command: format!("git {}", args.join(" ")),
     })
 }
@@ -213,6 +213,86 @@ pub fn validate_ref_name(name: &str) -> Result<()> {
         bail!("name must not contain whitespace or control characters: {name:?}");
     }
     Ok(())
+}
+
+/// Names for a new git remote. jj refuses slashes and `git`, and crashes on
+/// names git can't put in a ref, so those are caught here.
+pub fn validate_remote_name(name: &str) -> Result<()> {
+    validate_ref_name(name)?;
+    if name == "git" {
+        bail!("jj keeps the remote name `git` for itself");
+    }
+    if name.contains(['/', '~', '^', ':', '?', '*', '[', '\\'])
+        || name.contains("..")
+        || name.contains("@{")
+        || name.starts_with('.')
+        || name.ends_with('.')
+        || name.ends_with(".lock")
+    {
+        bail!("not a valid remote name: {name}");
+    }
+    Ok(())
+}
+
+/// A remote's URL or folder as typed, with a leading `~/` expanded as a
+/// shell would.
+pub fn remote_url(url: &str) -> Result<String> {
+    let url = url.trim();
+    if url.is_empty() {
+        bail!("URL must not be empty");
+    }
+    if url.starts_with('-') || url.chars().any(char::is_control) {
+        bail!("not a valid URL: {url:?}");
+    }
+    if let Some(rest) = url.strip_prefix("~/")
+        && let Ok(home) = std::env::var("HOME")
+    {
+        return Ok(format!("{home}/{rest}"));
+    }
+    Ok(url.to_owned())
+}
+
+pub fn remote_add_args(name: &str, url: &str) -> Result<Vec<String>> {
+    validate_remote_name(name)?;
+    Ok(strings(&["git", "remote", "add", name, &remote_url(url)?]))
+}
+
+/// The commands to rename a remote and change its URL, whichever are given.
+/// Renaming comes first, as it's the likelier to be refused.
+pub fn remote_edit_args(name: &str, new_name: Option<&str>, url: Option<&str>) -> Result<Vec<Vec<String>>> {
+    validate_ref_name(name)?;
+    let mut commands = Vec::new();
+    if let Some(new_name) = new_name {
+        validate_remote_name(new_name)?;
+        commands.push(strings(&["git", "remote", "rename", name, new_name]));
+    }
+    if let Some(url) = url {
+        commands.push(strings(&["git", "remote", "set-url", new_name.unwrap_or(name), &remote_url(url)?]));
+    }
+    Ok(commands)
+}
+
+/// `text` with the user and password or token in any http(s) URL hidden, for
+/// showing commands and errors.
+pub fn mask_credentials(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("://") {
+        let (before, after) = rest.split_at(at + 3);
+        out += before;
+        rest = after;
+        if !(before.ends_with("http://") || before.ends_with("https://")) {
+            continue;
+        }
+        let end = after
+            .find(|c: char| c.is_whitespace() || matches!(c, '/' | '?' | '#' | '\'' | '"'))
+            .unwrap_or(after.len());
+        if let Some(host) = after[..end].rfind('@') {
+            out += "***";
+            rest = &after[host..];
+        }
+    }
+    out + rest
 }
 
 /// Revisions are passed as hex commit ids only, never revset expressions.
@@ -680,6 +760,64 @@ mod tests {
         for bad in ["", "-x", "--help", "a b", "a\tb", "a\nb", "a\u{7}b"] {
             assert!(validate_ref_name(bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn remote_arg_building() {
+        assert_eq!(
+            remote_add_args("origin", " git@h:o/r.git ").unwrap(),
+            v(&["git", "remote", "add", "origin", "git@h:o/r.git"])
+        );
+        for bad in ["", "-x", "git", "a b", "a/b", "a..b", ".a", "a.lock", "a:b", "a*", "a\\b", "a@{b"] {
+            assert!(remote_add_args(bad, "u").is_err(), "{bad:?}");
+        }
+        for bad in ["", "  ", "--push=x", "a\nb"] {
+            assert!(remote_add_args("origin", bad).is_err(), "{bad:?}");
+        }
+        assert!(!remote_url("~/r.git").unwrap().starts_with('~'));
+        // The URL is set on the remote's new name.
+        assert_eq!(
+            remote_edit_args("origin", Some("up"), Some("u")).unwrap(),
+            [v(&["git", "remote", "rename", "origin", "up"]), v(&["git", "remote", "set-url", "up", "u"])]
+        );
+        assert_eq!(remote_edit_args("origin", None, Some("u")).unwrap(), [v(&["git", "remote", "set-url", "origin", "u"])]);
+        assert!(remote_edit_args("origin", None, None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn masks_credentials_in_urls() {
+        for (text, masked) in [
+            ("add o https://u:tok@h.com/r.git", "add o https://***@h.com/r.git"),
+            ("https://tok@h/r and http://a:p@ss@i", "https://***@h/r and http://***@i"),
+            ("https://h/r@v2", "https://h/r@v2"),
+            ("ssh://git@h/r git@h:o/r", "ssh://git@h/r git@h:o/r"),
+            ("é https://", "é https://"),
+        ] {
+            assert_eq!(mask_credentials(text), masked);
+        }
+    }
+
+    #[test]
+    fn edits_remotes_in_a_throwaway_repo() {
+        let dir = std::env::temp_dir().join(format!("jig-cli-remote-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        if init_repo(&dir) {
+            let jj = |args: &[String]| {
+                let out = run(&dir, &args.iter().map(String::as_str).collect::<Vec<_>>()).unwrap();
+                assert!(out.success, "{}", out.stderr);
+                out
+            };
+            let added = jj(&remote_add_args("origin", "https://u:tok@h/a.git").unwrap());
+            assert_eq!(added.command, "jj git remote add origin https://***@h/a.git");
+            for args in remote_edit_args("origin", Some("up"), Some("https://h/b.git")).unwrap() {
+                jj(&args);
+            }
+            let list = v(&["git", "remote", "list"]);
+            assert_eq!(jj(&list).stdout.trim(), "up https://h/b.git");
+            jj(&v(&["git", "remote", "remove", "up"]));
+            assert_eq!(jj(&list).stdout, "");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -79,8 +79,8 @@ export interface SidebarBookmark {
 }
 
 export interface Sidebar {
-  /** The repo's git remotes and their fetch URLs. */
-  remotes: { name: string; url: string | null }[];
+  /** The repo's git remotes and their fetch URLs; `pushUrl` if that's set separately. */
+  remotes: { name: string; url: string | null; pushUrl?: string | null }[];
   bookmarks: SidebarBookmark[];
   /** `remotes`: those that had the tag as of the last fetch. */
   tags: { name: string; commitId: string | null; remotes: string[] }[];
