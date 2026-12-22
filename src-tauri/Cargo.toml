@@ -1,6 +1,6 @@
 [package]
 name = "jig"
-version = "0.3.2"
+version = "0.3.3"
 description = "A GUI graph viewer for Jujutsu"
 edition = "2024"
 license = "MIT"
