@@ -72,6 +72,13 @@
       ],
     ],
     [
+      "Describe",
+      [
+        ["⌘↩  Esc", "Save / cancel"],
+        ["⌥↩", "Save, rewriting an immutable commit too"],
+      ],
+    ],
+    [
       "Every mode",
       [["⌥↩", "Run, rewriting immutable commits too"]],
     ],

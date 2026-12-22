@@ -615,8 +615,15 @@ async fn jj_abandon(
 }
 
 #[tauri::command]
-async fn jj_commit(path: String, message: String) -> Result<jj_cli::CommandOutput, String> {
-    jj_in(path, move || Ok(jj_cli::commit_args(&message))).await
+async fn jj_commit(
+    path: String,
+    message: String,
+    ignore_immutable: bool,
+) -> Result<jj_cli::CommandOutput, String> {
+    jj_in(path, move || {
+        Ok(jj_cli::ignoring_immutable(ignore_immutable, jj_cli::commit_args(&message)))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -624,8 +631,13 @@ async fn jj_describe(
     path: String,
     revision: String,
     message: String,
+    ignore_immutable: bool,
 ) -> Result<jj_cli::CommandOutput, String> {
-    jj_in(path, move || jj_cli::describe_args(&revision, &message)).await
+    jj_in(path, move || {
+        let args = jj_cli::describe_args(&revision, &message)?;
+        Ok(jj_cli::ignoring_immutable(ignore_immutable, args))
+    })
+    .await
 }
 
 #[tauri::command]

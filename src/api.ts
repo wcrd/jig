@@ -121,9 +121,10 @@ export const jj = {
   abandon: (path: string, revisions: string[], ignoreImmutable = false) =>
     invoke<CommandOutput>("jj_abandon", { path, revisions, ignoreImmutable }),
   /** Describes the working copy and starts a new change on top. */
-  commit: (path: string, message: string) => invoke<CommandOutput>("jj_commit", { path, message }),
-  describe: (path: string, revision: string, message: string) =>
-    invoke<CommandOutput>("jj_describe", { path, revision, message }),
+  commit: (path: string, message: string, ignoreImmutable = false) =>
+    invoke<CommandOutput>("jj_commit", { path, message, ignoreImmutable }),
+  describe: (path: string, revision: string, message: string, ignoreImmutable = false) =>
+    invoke<CommandOutput>("jj_describe", { path, revision, message, ignoreImmutable }),
   duplicate: (path: string, revisions: string[]) => invoke<CommandOutput>("jj_duplicate", { path, revisions }),
   absorb: (path: string, revision: string) => invoke<CommandOutput>("jj_absorb", { path, revision }),
   squash: (path: string, revisions: string[], into: string, paths: string[] = [], ignoreImmutable = false) =>

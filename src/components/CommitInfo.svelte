@@ -23,16 +23,32 @@
     };
   }
 
-  // Save with ⌘↩, or jjui's ⌥↩ / ⌃S; ⌃X clears, as in jjui.
+  /** The editor whose plain save was refused because its commit is immutable. */
+  let refused = $state.raw<MessageEditor | null>(null);
+
+  /**
+   * jj won't rewrite an immutable commit unless told to, so a plain save
+   * there keeps the editor open rather than lose the message.
+   */
+  function save(anyway: boolean) {
+    const editor = panel.editor;
+    if (!editor?.textarea) return;
+    const immutable = !!panel.row?.immutable;
+    if (immutable && !anyway) refused = editor;
+    else panel.finishEdit(editor.textarea.value, immutable);
+  }
+
+  // Save with ⌘↩, or jjui's ⌥↩ / ⌃S; ⌥↩ rewrites an immutable commit too. ⌃X clears, as in jjui.
   function editorKey(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
-    const save =
+    const saves =
       (event.key === "Enter" && (event.metaKey || event.ctrlKey || event.altKey)) ||
       (event.ctrlKey && event.key.toLowerCase() === "s");
-    if (save || event.key === "Escape") {
+    if (saves || event.key === "Escape") {
       event.preventDefault();
       // Keep the key from also reaching the graph once the editor closes.
       event.stopPropagation();
-      panel.finishEdit(save ? event.currentTarget.value : null);
+      if (saves) save(event.key === "Enter" && event.altKey);
+      else panel.finishEdit(null);
     } else if (event.ctrlKey && event.key.toLowerCase() === "x") {
       event.preventDefault();
       event.currentTarget.value = "";
@@ -58,13 +74,17 @@
   {#if panel.editor}
     {@const editor = panel.editor}
     <div class="ci-editor" {@attach attachEditor(editor)}>
+      {#if row.immutable}
+        <div class={["ci-immutable", refused === editor && "refused"]} role="alert"><b>Immutable commit</b> · Use ⌥↩ to save</div>
+      {/if}
       <!-- Safari's autocorrect isn't in the typings for textarea. -->
       <textarea spellcheck="true" autocapitalize="off" {...{ autocorrect: "off" }} rows="8" onkeydown={editorKey}></textarea>
       <div class="prompt-buttons">
-        <span class="muted prompt-hint">⌥↩ or ⌘↩ to save · Esc to cancel</span><button data-edit="cancel" onclick={() => panel.finishEdit(null)}>Cancel</button><button
+        <span class="muted prompt-hint">{row.immutable ? "⌥↩ to save anyway" : "⌥↩ or ⌘↩ to save"} · Esc to cancel</span><button data-edit="cancel" onclick={() => panel.finishEdit(null)}>Cancel</button><button
           data-edit="save"
           class="primary"
-          onclick={() => panel.finishEdit(editor.textarea?.value ?? null)}>Save</button
+          title={row.immutable ? "⌥↩ · runs with --ignore-immutable" : undefined}
+          onclick={() => save(true)}>{row.immutable ? "Save Anyway" : "Save"}</button
         >
       </div>
     </div>

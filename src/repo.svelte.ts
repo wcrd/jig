@@ -1124,8 +1124,8 @@ export class Repo {
       // Edit the summary rather than nothing.
     }
     const edited = await this.details.editDescription(row, message, stayOnCommit);
-    if (edited === null || edited.trim() === message.trim()) return;
-    this.act(`Describe ${row.changeId.slice(0, 8)}`, () => jj.describe(this.path, row.commitId, edited), { undo: true });
+    if (edited === null || edited.message.trim() === message.trim()) return;
+    this.act(`Describe ${row.changeId.slice(0, 8)}`, () => jj.describe(this.path, row.commitId, edited.message, edited.force), { undo: true });
   }
 
   /** c: describe the working copy and start a new change on top, as `jj commit` does. Only on `@`. */
@@ -1140,7 +1140,7 @@ export class Repo {
     // Saving commits even when the message is unchanged.
     const edited = await this.details.editDescription(row, message);
     if (edited === null) return;
-    if (await this.act(`Commit ${row.changeId.slice(0, 8)}`, () => jj.commit(this.path, edited), { undo: true })) {
+    if (await this.act(`Commit ${row.changeId.slice(0, 8)}`, () => jj.commit(this.path, edited.message, edited.force), { undo: true })) {
       this.selectWorkingCopy();
     }
   }

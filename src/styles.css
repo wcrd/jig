@@ -613,6 +613,20 @@ body.resizing-columns * {
   margin-top: 8px;
 }
 
+.ci-immutable {
+  margin-bottom: 8px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--ui-orange) 50%, var(--border));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ui-orange) 14%, var(--bg));
+}
+
+/* A plain save was refused. */
+.ci-immutable.refused {
+  border-color: var(--conflict);
+  background: color-mix(in srgb, var(--conflict) 14%, var(--bg));
+}
+
 .ci-body {
   /* A comfortable reading width (~100 characters of prose). */
   max-width: 80ch;

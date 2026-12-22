@@ -147,6 +147,12 @@ export interface DetailsSource {
   save(key: string, value: string): void;
 }
 
+/** A saved commit message; `force` to rewrite the commit though it's immutable. */
+export interface EditedMessage {
+  message: string;
+  force: boolean;
+}
+
 /** The commit message being edited in place of the shown one. */
 export interface MessageEditor {
   changeId: string;
@@ -155,7 +161,7 @@ export interface MessageEditor {
   el: HTMLElement | null;
   textarea: HTMLTextAreaElement | null;
   returnTab: DetailsTab;
-  resolve: (value: string | null) => void;
+  resolve: (value: EditedMessage | null) => void;
 }
 
 const FILE_ICON = raw(FILE);
@@ -1034,7 +1040,7 @@ export class DetailsPanel {
    * details stay in view; resolves to null if cancelled. Afterwards it goes
    * back to the tab it was on, unless told to stay on the Commit tab.
    */
-  editDescription(row: LogRow, initial: string, stayOnCommit = false): Promise<string | null> {
+  editDescription(row: LogRow, initial: string, stayOnCommit = false): Promise<EditedMessage | null> {
     this.cancelEdit();
     return new Promise((resolve) => {
       this.editor = { changeId: row.changeId, initial, el: null, textarea: null, returnTab: stayOnCommit ? "commit" : this.tab, resolve };
@@ -1052,11 +1058,11 @@ export class DetailsPanel {
     if (this.editor) this.finishEdit(null);
   }
 
-  finishEdit(value: string | null) {
+  finishEdit(message: string | null, force = false) {
     const editor = this.editor!;
     this.editor = null;
     if (this.tab === "commit") this.setTab(editor.returnTab);
     if (editor.el?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
-    editor.resolve(value);
+    editor.resolve(message === null ? null : { message, force });
   }
 }
